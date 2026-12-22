@@ -10,6 +10,9 @@
 
     Default install folder: %LOCALAPPDATA%\llama.cpp\<release-tag>
 
+    If the chosen folder needs administrator rights (for example C:\Program Files\llama.cpp),
+    the script requests elevation through the Windows UAC prompt and continues automatically.
+
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File .\install-llama.ps1
 
@@ -30,12 +33,14 @@ param(
     [string]$InstallDir,
     [switch]$List,
     [switch]$NoPath,
-    [switch]$Force
+    [switch]$Force,
+    [string]$ElevatedPayload
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$script:IsElevatedChild = $false
 
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 
@@ -133,7 +138,7 @@ function Read-YesNo([string]$question, [bool]$defaultYes = $false) {
     return $answer.Trim().ToLowerInvariant().StartsWith('y')
 }
 
-function Assert-WritableLocation([string]$path) {
+function Get-WritableLocationProblem([string]$path) {
     $probeDir = $path
     while (-not (Test-Path -LiteralPath $probeDir)) {
         $parent = Split-Path -Parent $probeDir
@@ -141,22 +146,94 @@ function Assert-WritableLocation([string]$path) {
         $probeDir = $parent
     }
     if (-not (Test-Path -LiteralPath $probeDir)) {
-        throw "Could not find an existing parent directory for: $path"
+        return "Could not find an existing parent directory for: $path"
     }
     $item = Get-Item -LiteralPath $probeDir -ErrorAction Stop
     if (-not $item.PSIsContainer) {
-        throw "Path is not a directory: $probeDir"
+        return "Path is not a directory: $probeDir"
     }
 
     $probeFile = Join-Path $probeDir ('.llama-manager-write-test-' + [Guid]::NewGuid().ToString('N'))
     try {
         [IO.File]::WriteAllText($probeFile, '')
+        return $null
     } catch {
-        throw "Cannot write to '$path'. Choose a folder you can write to, or run PowerShell as Administrator to install into a protected folder such as Program Files."
+        return "Cannot write to '$path'. This folder needs administrator permission."
     } finally {
         if (Test-Path -LiteralPath $probeFile) {
             Remove-Item -LiteralPath $probeFile -Force -ErrorAction SilentlyContinue
         }
+    }
+}
+
+function Test-IsAdministrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Invoke-ElevatedInstall {
+    param(
+        [string[]]$AssetNames,
+        [string]$InstallDir,
+        [bool]$Force,
+        [bool]$AddPath
+    )
+
+    $id = [Guid]::NewGuid().ToString('N')
+    $tempDir = [IO.Path]::GetTempPath()
+    $payloadPath = Join-Path $tempDir "llama-install-payload-$id.json"
+    $logPath = Join-Path $tempDir "llama-install-log-$id.txt"
+
+    $payload = @{
+        Assets     = @($AssetNames)
+        InstallDir = $InstallDir
+        Force      = $Force
+        NoPath     = $true
+    } | ConvertTo-Json
+    Set-Content -LiteralPath $payloadPath -Value $payload -Encoding UTF8
+
+    $scriptEsc = $PSCommandPath.Replace("'", "''")
+    $payloadEsc = $payloadPath.Replace("'", "''")
+    $logEsc = $logPath.Replace("'", "''")
+    $command = "& '$scriptEsc' -ElevatedPayload '$payloadEsc' *> '$logEsc'; exit `$LASTEXITCODE"
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+
+    Write-Host ''
+    Write-Host 'Administrator permission is required for this folder. Waiting for the Windows elevation prompt...' -ForegroundColor Yellow
+
+    $proc = $null
+    try {
+        $proc = Start-Process -FilePath 'powershell.exe' -Verb RunAs -WindowStyle Hidden `
+            -ArgumentList "-NoProfile -ExecutionPolicy Bypass -EncodedCommand $encoded" -Wait -PassThru
+    } catch {
+        throw 'Elevation was cancelled or failed. Choose a folder you can write to, or run PowerShell as Administrator.'
+    } finally {
+        if (Test-Path -LiteralPath $payloadPath) {
+            Remove-Item -LiteralPath $payloadPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    if (Test-Path -LiteralPath $logPath) {
+        $logText = Get-Content -LiteralPath $logPath -Raw -ErrorAction SilentlyContinue
+        if (-not [string]::IsNullOrWhiteSpace($logText)) {
+            Write-Host $logText.TrimEnd()
+        }
+        Remove-Item -LiteralPath $logPath -Force -ErrorAction SilentlyContinue
+    }
+
+    if ($null -eq $proc -or $proc.ExitCode -ne 0) {
+        $code = if ($null -eq $proc) { 'unknown' } else { $proc.ExitCode }
+        throw "Installation failed in the elevated process (exit code $code)."
+    }
+
+    if ($AddPath) {
+        $installedExe = Get-ChildItem -LiteralPath $InstallDir -Filter 'llama-server.exe' -Recurse -File | Select-Object -First 1
+        if ($null -eq $installedExe) {
+            throw 'llama-server.exe was not found after installation.'
+        }
+        Add-ToUserPath $installedExe.Directory.FullName
+        Write-Host 'Open a new terminal (or sign out/in) before using llama-server from PATH.'
     }
 }
 
@@ -286,7 +363,9 @@ function Invoke-Installer {
     }
     $gpuText = if ($gpuNames.Count -gt 0) { $gpuNames -join ', ' } else { 'unknown' }
 
-    Show-Assets $ordered $release $arch $gpuText
+    if (-not $script:IsElevatedChild) {
+        Show-Assets $ordered $release $arch $gpuText
+    }
     if ($ListOnly) { return }
 
     $allAssets = @($release.assets)
@@ -430,16 +509,15 @@ function Invoke-Installer {
         }
     }
 
-    Assert-WritableLocation $InstallDir
-
+    $replaceExisting = $false
     if (Test-Path -LiteralPath $InstallDir) {
         $existing = @(Get-ChildItem -LiteralPath $InstallDir -Force -ErrorAction SilentlyContinue)
         if ($existing.Count -gt 0) {
             if ($Force) {
-                Remove-Item -LiteralPath $InstallDir -Recurse -Force
+                $replaceExisting = $true
             } elseif ($Interactive) {
                 if (Read-YesNo "Directory $InstallDir is not empty. Replace it?" $false) {
-                    Remove-Item -LiteralPath $InstallDir -Recurse -Force
+                    $replaceExisting = $true
                 } else {
                     Write-Host 'Cancelled.'
                     return
@@ -448,6 +526,19 @@ function Invoke-Installer {
                 throw "Install directory already exists and is not empty: $InstallDir (use -Force to replace it)"
             }
         }
+    }
+
+    $writeProblem = Get-WritableLocationProblem $InstallDir
+    if ($writeProblem) {
+        if ($script:IsElevatedChild -or (Test-IsAdministrator)) {
+            throw $writeProblem
+        }
+        Invoke-ElevatedInstall -AssetNames $selectedNames -InstallDir $InstallDir -Force $replaceExisting -AddPath (-not $NoPath)
+        return
+    }
+
+    if ($replaceExisting) {
+        Remove-Item -LiteralPath $InstallDir -Recurse -Force
     }
 
     $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('llama-install-' + [Guid]::NewGuid().ToString('N'))
@@ -491,11 +582,28 @@ function Invoke-Installer {
     }
 }
 
-$interactiveMode = [string]::IsNullOrWhiteSpace($Asset)
-
 try {
+    if (-not [string]::IsNullOrWhiteSpace($ElevatedPayload)) {
+        $script:IsElevatedChild = $true
+        $payload = Get-Content -LiteralPath $ElevatedPayload -Raw -Encoding UTF8 | ConvertFrom-Json
+        $assetNames = @($payload.Assets)
+        if ($assetNames.Count -eq 0) {
+            throw 'Elevated payload has no assets.'
+        }
+        $Asset = [string]$assetNames[0]
+        $ExtraAssets = @($assetNames | Select-Object -Skip 1)
+        $InstallDir = [string]$payload.InstallDir
+        $Force = [bool]$payload.Force
+        $NoPath = [bool]$payload.NoPath
+        $List = $false
+        $interactiveMode = $false
+    } else {
+        $interactiveMode = [string]::IsNullOrWhiteSpace($Asset)
+    }
+
     Invoke-Installer -Asset $Asset -ExtraAssets $ExtraAssets -InstallDir $InstallDir `
         -ListOnly:$List -NoPath:$NoPath -Force:$Force -Interactive:$interactiveMode
+    exit 0
 } catch {
     Write-Host ''
     Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
