@@ -50,11 +50,16 @@ function Get-ReleaseAssets {
         $headers['Authorization'] = "Bearer $($env:GITHUB_TOKEN)"
     }
 
-    $releases = @(Invoke-RestMethod -Uri $RepoApiUrl -Headers $headers -UseBasicParsing)
-    $release = $releases | Where-Object {
-        -not $_.draft -and
-        @($_.assets | Where-Object { $_.name -match $MainPattern }).Count -gt 0
-    } | Select-Object -First 1
+    $releases = Invoke-RestMethod -Uri $RepoApiUrl -Headers $headers -UseBasicParsing
+    $release = $null
+    foreach ($candidate in $releases) {
+        if ($candidate.draft) { continue }
+        $windowsMain = @($candidate.assets | Where-Object { $_.name -match $MainPattern })
+        if ($windowsMain.Count -gt 0) {
+            $release = $candidate
+            break
+        }
+    }
 
     if (-not $release) {
         throw 'No llama.cpp release with Windows binaries was found.'
