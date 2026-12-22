@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>llama-manager</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main class="card">
+  <h1>🦙 llama-manager</h1>
+  <p class="sub">llama-server · porta {{ chat_port }}</p>
+
+  <div class="status desligado" id="status">
+    <span class="dot"></span><span id="status-text">Verificando…</span>
+  </div>
+
+  <div class="buttons">
+    <button id="btn-start">▶ Ligar</button>
+    <button id="btn-stop">■ Desligar</button>
+  </div>
+  <p class="msg" id="msg"></p>
+
+  <a class="chat" id="chat" href="#" target="_blank" rel="noopener">
+    💬 Abrir chat do llama.cpp ↗
+  </a>
+
+  <h2>Últimas linhas do log</h2>
+  <pre id="log">(sem log ainda)</pre>
+
+  <div class="footer">
+    <span id="updated"></span>
+    <a href="{{ url_for('logout') }}">Sair</a>
+  </div>
+</main>
+
+<script>
+const CSRF = {{ csrf | tojson }};
+const TEXT = {
+  desligado:  "Desligado",
+  carregando: "Carregando modelo…",
+  pronto:     "Pronto ✅",
+};
+const $ = (id) => document.getElementById(id);
+
+function render(d) {
+  const st = d.status;
+  $("status").className = "status " + (TEXT[st] ? st : "desligado");
+  $("status-text").textContent = TEXT[st] || st;
+  $("btn-start").disabled = st !== "desligado";
+  $("btn-stop").disabled = st === "desligado";
+  $("chat").href = `http://${location.hostname}:${d.chat_port}/`;
+
+  const pre = $("log");
+  const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+  pre.textContent = d.log || "(sem log ainda)";
+  if (atBottom) pre.scrollTop = pre.scrollHeight;
+  $("updated").textContent = "Atualizado " + new Date().toLocaleTimeString("pt-BR");
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/status");
+    if (r.status === 401) { location.href = "/login"; return; }
+    render(await r.json());
+  } catch {
+    $("updated").textContent = "Erro de conexão com o painel";
+  }
+}
+
+async function act(action) {
+  $("btn-start").disabled = $("btn-stop").disabled = true;
+  $("msg").textContent = action === "start" ? "Ligando…" : "Desligando…";
+  try {
+    const r = await fetch("/api/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": CSRF },
+      body: JSON.stringify({ action }),
+    });
+    const data = await r.json().catch(() => ({}));
+    $("msg").textContent = r.ok ? "" : (data.error || "Erro " + r.status);
+  } catch {
+    $("msg").textContent = "Erro de conexão com o painel";
+  }
+  await refresh();
+}
+
+$("btn-start").onclick = () => act("start");
+$("btn-stop").onclick = () => act("stop");
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+# ============================================================
+# llama-manager — configuração de caminhos e parâmetros
+# Copie este arquivo para config.yaml e ajuste os valores.
+# Senhas e chaves ficam no arquivo .env (nunca aqui).
+# ============================================================
+
+llama_server:
+  # Executável do llama.cpp
+  exe: 'C:\caminho\para\llama.cpp\llama-server.exe'
+
+  # Arquivo do modelo (.gguf)
+  model: 'C:\caminho\para\modelo.gguf'
+
+  # Onde o llama-server escuta.
+  # 0.0.0.0 = aceita conexões da rede local (para acessar do celular).
+  # 127.0.0.1 = aceita conexões só do próprio PC.
+  host: '0.0.0.0'
+
+  port: 8080
+
+  # Nome do modelo exibido no chat
+  alias: 'llama-server'
+
+  # Contexto (-c). Ajuste conforme a memória disponível.
+  # Se omitido, o llama-server usa o padrão do modelo (ou o -c de extra_args).
+  ctx: 8192
+
+  # Opcional (modelos MoE): coloca os experts das camadas 0..N-1 no device
+  # indicado e o resto na CPU (regra -ot). 0 = todos os experts na CPU.
+  # Em modelos densos, deixe comentado para o painel não montar -ot.
+  # gpu_experts: 0
+  # device: 'Vulkan0'
+
+  # Demais argumentos do llama-server.
+  # Obs.: -m, -c, --host, --port, --alias e --api-key são montados pelo
+  # painel; -ot é montado quando gpu_experts está definido.
+  extra_args:
+    - '-ngl'
+    - '999'
+    - '--jinja'
+
+painel:
+  # 0.0.0.0 para acessar pelo celular na mesma rede Wi-Fi
+  host: '0.0.0.0'
+  port: 5000
+
+log:
+  # Log do llama-server (relativo à pasta do projeto ou caminho absoluto)
+  file: 'logs\llama-server.log'
+  # Quantas linhas finais o painel mostra
+  tail_lines: 60
