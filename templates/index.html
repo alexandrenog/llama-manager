@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="{{ language }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,53 +10,63 @@
 <body>
 <main class="card">
   <h1>🦙 llama-manager</h1>
-  <p class="sub">llama-server · porta {{ chat_port }}</p>
+  <p class="sub">{{ _('panel.subtitle', port=chat_port) }}</p>
 
-  <div class="status desligado" id="status">
-    <span class="dot"></span><span id="status-text">Verificando…</span>
+  <div class="status stopped" id="status">
+    <span class="dot"></span><span id="status-text">{{ _('js.checking') }}</span>
   </div>
 
   <div class="buttons">
-    <button id="btn-start">▶ Ligar</button>
-    <button id="btn-stop">■ Desligar</button>
+    <button id="btn-start">{{ _('panel.start') }}</button>
+    <button id="btn-stop">{{ _('panel.stop') }}</button>
   </div>
   <p class="msg" id="msg"></p>
 
   <a class="chat" id="chat" href="#" target="_blank" rel="noopener">
-    💬 Abrir chat do llama.cpp ↗
+    {{ _('panel.open_chat') }}
   </a>
 
-  <h2>Últimas linhas do log</h2>
-  <pre id="log">(sem log ainda)</pre>
+  <h2>{{ _('panel.log_heading') }}</h2>
+  <pre id="log">{{ _('panel.log_empty') }}</pre>
 
   <div class="footer">
     <span id="updated"></span>
-    <a href="{{ url_for('logout') }}">Sair</a>
+    <a href="{{ url_for('logout') }}">{{ _('panel.logout') }}</a>
   </div>
 </main>
 
 <script>
 const CSRF = {{ csrf | tojson }};
+const LANG = {{ language | tojson }};
+const I18N = {
+  checking: {{ _('js.checking') | tojson }},
+  starting: {{ _('js.starting') | tojson }},
+  stopping: {{ _('js.stopping') | tojson }},
+  connectionError: {{ _('js.connection_error') | tojson }},
+  error: {{ _('js.error') | tojson }},
+  updated: {{ _('js.updated') | tojson }},
+  logEmpty: {{ _('panel.log_empty') | tojson }},
+};
 const TEXT = {
-  desligado:  "Desligado",
-  carregando: "Carregando modelo…",
-  pronto:     "Pronto ✅",
+  stopped: {{ _('status.stopped') | tojson }},
+  loading: {{ _('status.loading') | tojson }},
+  ready: {{ _('status.ready') | tojson }},
 };
 const $ = (id) => document.getElementById(id);
 
 function render(d) {
   const st = d.status;
-  $("status").className = "status " + (TEXT[st] ? st : "desligado");
+  $("status").className = "status " + (TEXT[st] ? st : "stopped");
   $("status-text").textContent = TEXT[st] || st;
-  $("btn-start").disabled = st !== "desligado";
-  $("btn-stop").disabled = st === "desligado";
+  $("btn-start").disabled = st !== "stopped";
+  $("btn-stop").disabled = st === "stopped";
   $("chat").href = `http://${location.hostname}:${d.chat_port}/`;
 
   const pre = $("log");
   const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
-  pre.textContent = d.log || "(sem log ainda)";
+  pre.textContent = d.log || I18N.logEmpty;
   if (atBottom) pre.scrollTop = pre.scrollHeight;
-  $("updated").textContent = "Atualizado " + new Date().toLocaleTimeString("pt-BR");
+  $("updated").textContent = I18N.updated + " " + new Date().toLocaleTimeString(LANG);
 }
 
 async function refresh() {
@@ -65,13 +75,13 @@ async function refresh() {
     if (r.status === 401) { location.href = "/login"; return; }
     render(await r.json());
   } catch {
-    $("updated").textContent = "Erro de conexão com o painel";
+    $("updated").textContent = I18N.connectionError;
   }
 }
 
 async function act(action) {
   $("btn-start").disabled = $("btn-stop").disabled = true;
-  $("msg").textContent = action === "start" ? "Ligando…" : "Desligando…";
+  $("msg").textContent = action === "start" ? I18N.starting : I18N.stopping;
   try {
     const r = await fetch("/api/action", {
       method: "POST",
@@ -79,9 +89,9 @@ async function act(action) {
       body: JSON.stringify({ action }),
     });
     const data = await r.json().catch(() => ({}));
-    $("msg").textContent = r.ok ? "" : (data.error || "Erro " + r.status);
+    $("msg").textContent = r.ok ? "" : (data.error || I18N.error + " " + r.status);
   } catch {
-    $("msg").textContent = "Erro de conexão com o painel";
+    $("msg").textContent = I18N.connectionError;
   }
   await refresh();
 }

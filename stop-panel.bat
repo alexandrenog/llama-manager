@@ -1,5 +1,5 @@
 @echo off
-rem Desliga apenas o painel llama-manager (processo que escuta na porta 5000).
-rem O llama-server NAO e desligado: para isso use o botao "Desligar" no painel.
-powershell -NoProfile -Command "$c = Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue; if ($c) { Stop-Process -Id $c.OwningProcess -Force; 'Painel desligado.' } else { 'Painel ja esta parado.' }"
+rem Stop only the llama-manager panel (the process listening on port 5000).
+rem The llama-server is NOT stopped: use the "Stop" button in the panel for that.
+powershell -NoProfile -Command "$c = Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue; if ($c) { Stop-Process -Id $c.OwningProcess -Force; 'Panel stopped.' } else { 'Panel is already stopped.' }"
 if errorlevel 1 pause

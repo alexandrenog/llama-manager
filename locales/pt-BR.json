@@ -1,0 +1,37 @@
+{
+  "login.page_title": "llama-manager — entrar",
+  "login.subtitle": "Digite a senha do painel",
+  "login.password_placeholder": "Senha",
+  "login.submit": "Entrar",
+  "login.incorrect_password": "Senha incorreta.",
+  "login.missing_panel_password": "PANEL_PASSWORD não definido no .env.",
+
+  "panel.subtitle": "llama-server · porta {port}",
+  "panel.start": "▶ Ligar",
+  "panel.stop": "■ Desligar",
+  "panel.open_chat": "💬 Abrir chat do llama.cpp ↗",
+  "panel.log_heading": "Últimas linhas do log",
+  "panel.log_empty": "(sem log ainda)",
+  "panel.logout": "Sair",
+
+  "status.stopped": "Desligado",
+  "status.loading": "Carregando modelo…",
+  "status.ready": "Pronto ✅",
+
+  "js.checking": "Verificando…",
+  "js.starting": "Ligando…",
+  "js.stopping": "Desligando…",
+  "js.connection_error": "Erro de conexão com o painel",
+  "js.error": "Erro",
+  "js.updated": "Atualizado",
+
+  "error.api_key_missing": "LLAMA_API_KEY não definido no .env.",
+  "error.executable_not_found": "Executável não encontrado: {path}",
+  "error.model_not_found": "Arquivo do modelo não encontrado: {path}",
+  "error.not_authenticated": "não autenticado",
+
+  "console.warning_panel_password": "AVISO: PANEL_PASSWORD não definido no .env",
+  "console.warning_api_key": "AVISO: LLAMA_API_KEY não definido no .env",
+  "console.panel_url": "llama-manager em http://{host}:{port}",
+  "log.starting_server": "==== {time} ligando llama-server ===="
+}

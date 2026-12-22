@@ -1,9 +1,9 @@
 @echo off
-rem Inicia o painel llama-manager em segundo plano (sem janela de console).
+rem Start the llama-manager panel in the background (no console window).
 cd /d "%~dp0"
 where pythonw >nul 2>&1
 if errorlevel 1 (
-  echo pythonw nao encontrado no PATH.
+  echo pythonw not found in PATH.
   pause
   exit /b 1
 )

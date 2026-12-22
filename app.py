@@ -1,8 +1,8 @@
-"""llama-manager — painel web para ligar/desligar o llama-server (llama.cpp).
+"""llama-manager — web panel to start and stop llama-server (llama.cpp).
 
-- Caminhos e parâmetros: config.yaml (copie de config.yaml.example)
-- Senha do painel, api-key e chave de sessão: .env (copie de .env.example)
-- Ações fixas: ligar / desligar / status / log (nada vindo do navegador).
+- Paths and parameters: config.yaml (copy from config.yaml.example)
+- Panel password, API key and session secret: .env (copy from .env.example)
+- Fixed actions: start / stop / status / log (nothing comes from the browser).
 """
 import os
 import secrets
@@ -18,6 +18,8 @@ import yaml
 from dotenv import load_dotenv, set_key
 from flask import Flask, abort, jsonify, redirect, render_template, request, session, url_for
 
+from i18n import Translator
+
 BASE_DIR = Path(__file__).resolve().parent
 ENV_FILE = BASE_DIR / ".env"
 CONFIG_FILE = BASE_DIR / "config.yaml"
@@ -25,14 +27,17 @@ load_dotenv(ENV_FILE)
 
 if not CONFIG_FILE.exists():
     raise SystemExit(
-        "config.yaml não encontrado. Copie config.yaml.example para config.yaml e edite."
+        "config.yaml not found. Copy config.yaml.example to config.yaml and edit it."
     )
 
 with open(CONFIG_FILE, encoding="utf-8") as f:
     CONFIG = yaml.safe_load(f) or {}
 
+LANGUAGE = str(CONFIG.get("language", "en"))
+t = Translator(LANGUAGE)
+
 LLAMA = CONFIG["llama_server"]
-PAINEL = CONFIG["painel"]
+PANEL = CONFIG["panel"]
 LOGCFG = CONFIG.get("log", {})
 
 EXE = str(LLAMA["exe"])
@@ -40,7 +45,7 @@ MODEL = str(LLAMA["model"])
 HOST = str(LLAMA["host"])
 PORT = int(LLAMA["port"])
 ALIAS = str(LLAMA.get("alias", "llama-server"))
-# gpu_experts e ctx são opcionais: se omitidos, o painel não monta -ot / -c.
+# gpu_experts and ctx are optional: if omitted, the panel does not add -ot / -c.
 GPU_EXPERTS_CFG = LLAMA.get("gpu_experts")
 GPU_EXPERTS = int(GPU_EXPERTS_CFG) if GPU_EXPERTS_CFG is not None else None
 DEVICE = str(LLAMA.get("device", "Vulkan0"))
@@ -60,8 +65,11 @@ API_KEY = os.environ.get("LLAMA_API_KEY", "")
 
 app = Flask(__name__)
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.json.ensure_ascii = False  # keep localized text readable in JSON/templates
+app.jinja_env.globals["_"] = t
+app.jinja_env.globals["language"] = LANGUAGE
 
-# Chave de sessão também vem do .env; se não existir, é gerada e gravada.
+# Session key also comes from .env; if missing, it is generated and saved.
 _secret = os.environ.get("SECRET_KEY", "")
 if not _secret:
     _secret = secrets.token_hex(32)
@@ -72,16 +80,16 @@ app.permanent_session_lifetime = timedelta(days=30)
 
 
 # ---------------------------------------------------------------
-# Controle do processo (independente do painel: sempre pelo nome
-# do executável, então funciona mesmo após reiniciar o painel)
+# Process control (independent of the panel: always looked up by
+# executable name, so it works even after restarting the panel)
 # ---------------------------------------------------------------
 
-NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # evita janela de console piscando sob pythonw
-_ACTION_LOCK = threading.Lock()  # impede dois "Ligar" simultâneos de subir duas instâncias
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # avoids a console window flashing under pythonw
+_ACTION_LOCK = threading.Lock()  # prevents two simultaneous "Start" clicks from spawning two instances
 
 
 def llama_running() -> bool:
-    # Sem text=True: o tasklist usa a codepage OEM do Windows (localizada)
+    # No text=True: tasklist uses the OEM code page on Windows (localized output)
     r = subprocess.run(
         ["tasklist", "/FI", f"IMAGENAME eq {PROC_NAME}", "/FO", "CSV", "/NH"],
         capture_output=True, creationflags=NO_WINDOW,
@@ -90,8 +98,8 @@ def llama_running() -> bool:
 
 
 def health_ready() -> bool:
-    """Consulta /health do llama-server (IPv4, IPv6 e, se configurado,
-    um host específico — --host 'localhost' pode prender só no ::1)."""
+    """Query the llama-server /health endpoint (IPv4, IPv6 and, if configured,
+    a specific host — --host 'localhost' may bind only to ::1)."""
     hosts = ["127.0.0.1", "[::1]"]
     if HOST not in ("0.0.0.0", "::", "127.0.0.1", "localhost"):
         hosts.append(HOST)
@@ -109,15 +117,15 @@ def health_ready() -> bool:
 
 def current_status() -> str:
     if not llama_running():
-        return "desligado"
-    return "pronto" if health_ready() else "carregando"
+        return "stopped"
+    return "ready" if health_ready() else "loading"
 
 
 def build_cmd() -> list[str]:
-    """Monta o comando do llama-server a partir do config.yaml."""
+    """Build the llama-server command line from config.yaml."""
     cmd = [EXE, "-m", MODEL]
     if GPU_EXPERTS is not None:
-        # Experts das camadas 0..gpu_experts-1 no device, o resto na CPU (-ot).
+        # Experts from layers 0..gpu_experts-1 on the device, the rest on CPU (-ot).
         rules = ["per_layer_token_embd=CPU"]
         if GPU_EXPERTS > 0:
             layers = "|".join(str(i) for i in range(GPU_EXPERTS))
@@ -135,32 +143,32 @@ def build_cmd() -> list[str]:
 
 
 def start_server() -> tuple[bool, str]:
-    """Liga o llama-server se (e só se) não houver instância.
-    Retorna (ok, resultado); em erro, resultado é a mensagem exibida no painel."""
+    """Start llama-server if (and only if) no instance is running.
+    Returns (ok, result); on error, result is the message shown in the panel."""
     with _ACTION_LOCK:
         if llama_running():
-            return True, "ja_estava_ligado"
+            return True, "already_running"
         if not API_KEY:
-            return False, "LLAMA_API_KEY não definido no .env."
+            return False, t("error.api_key_missing")
         if not Path(EXE).is_file():
-            return False, f"Executável não encontrado: {EXE}"
+            return False, t("error.executable_not_found", path=EXE)
         if not Path(MODEL).is_file():
-            return False, f"Arquivo do modelo não encontrado: {MODEL}"
+            return False, t("error.model_not_found", path=MODEL)
         cmd = build_cmd()
         with open(LOG_FILE, "a", encoding="utf-8", errors="replace") as log:
-            log.write(f"\n==== {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} "
-                      f"ligando llama-server ====\n")
+            stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            log.write(f"\n{t('log.starting_server', time=stamp)}\n")
             flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
             subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, creationflags=flags)
-        return True, "ligando"
+        return True, "starting"
 
 
 def stop_server() -> None:
-    """Mata apenas o llama-server.exe, por nome (taskkill), e aguarda sumir."""
+    """Kill only llama-server.exe by name (taskkill) and wait until it exits."""
     with _ACTION_LOCK:
         subprocess.run(["taskkill", "/F", "/IM", PROC_NAME], capture_output=True,
                        creationflags=NO_WINDOW)
-        for _ in range(25):  # espera o processo desaparecer (até ~5s)
+        for _ in range(25):  # wait for the process to disappear (up to ~5s)
             if not llama_running():
                 break
             time.sleep(0.2)
@@ -175,7 +183,7 @@ def log_tail() -> str:
 
 
 # ---------------------------------------------------------------
-# Rotas
+# Routes
 # ---------------------------------------------------------------
 
 def _csrf() -> str:
@@ -197,7 +205,7 @@ def login():
     error = None
     if not PANEL_PASSWORD:
         return render_template("login.html", csrf=token,
-                               error="PANEL_PASSWORD não definido no .env."), 503
+                               error=t("login.missing_panel_password")), 503
     if request.method == "POST":
         if not secrets.compare_digest(request.form.get("csrf", "").encode(),
                                       token.encode()):
@@ -208,7 +216,7 @@ def login():
             session["auth"] = True
             session.permanent = True
             return redirect(url_for("index"))
-        error = "Senha incorreta."
+        error = t("login.incorrect_password")
     return render_template("login.html", csrf=token, error=error)
 
 
@@ -220,9 +228,9 @@ def logout():
 
 @app.post("/api/action")
 def action():
-    """Só aceita as ações fixas 'start' e 'stop' (com CSRF)."""
+    """Only accepts the fixed actions 'start' and 'stop' (with CSRF)."""
     if not session.get("auth"):
-        return jsonify(error="nao_autenticado"), 401
+        return jsonify(error=t("error.not_authenticated")), 401
     if not secrets.compare_digest(request.headers.get("X-CSRF-Token", "").encode(),
                                   _csrf().encode()):
         abort(400)
@@ -233,23 +241,23 @@ def action():
             return jsonify(error=result, status=current_status()), 409
     elif act == "stop":
         stop_server()
-        result = "desligado"
+        result = "stopped"
     else:
-        abort(400)  # caminho/argumento qualquer vindo do browser: ignorado
+        abort(400)  # any path/argument coming from the browser: ignored
     return jsonify(result=result, status=current_status())
 
 
 @app.get("/api/status")
 def api_status():
     if not session.get("auth"):
-        return jsonify(error="nao_autenticado"), 401
+        return jsonify(error=t("error.not_authenticated")), 401
     return jsonify(status=current_status(), log=log_tail(), chat_port=PORT)
 
 
 if __name__ == "__main__":
     if not PANEL_PASSWORD:
-        print("AVISO: PANEL_PASSWORD não definido no .env")
+        print(t("console.warning_panel_password"))
     if not API_KEY:
-        print("AVISO: LLAMA_API_KEY não definido no .env")
-    print(f"llama-manager em http://{PAINEL['host']}:{PAINEL['port']}")
-    app.run(host=str(PAINEL["host"]), port=int(PAINEL["port"]), threaded=True)
+        print(t("console.warning_api_key"))
+    print(t("console.panel_url", host=PANEL["host"], port=PANEL["port"]))
+    app.run(host=str(PANEL["host"]), port=int(PANEL["port"]), threaded=True)

@@ -1,0 +1,37 @@
+{
+  "login.page_title": "llama-manager — sign in",
+  "login.subtitle": "Enter the panel password",
+  "login.password_placeholder": "Password",
+  "login.submit": "Sign in",
+  "login.incorrect_password": "Incorrect password.",
+  "login.missing_panel_password": "PANEL_PASSWORD is not set in .env.",
+
+  "panel.subtitle": "llama-server · port {port}",
+  "panel.start": "▶ Start",
+  "panel.stop": "■ Stop",
+  "panel.open_chat": "💬 Open llama.cpp chat ↗",
+  "panel.log_heading": "Latest log lines",
+  "panel.log_empty": "(no log yet)",
+  "panel.logout": "Log out",
+
+  "status.stopped": "Stopped",
+  "status.loading": "Loading model…",
+  "status.ready": "Ready ✅",
+
+  "js.checking": "Checking…",
+  "js.starting": "Starting…",
+  "js.stopping": "Stopping…",
+  "js.connection_error": "Connection error with the panel",
+  "js.error": "Error",
+  "js.updated": "Updated",
+
+  "error.api_key_missing": "LLAMA_API_KEY is not set in .env.",
+  "error.executable_not_found": "Executable not found: {path}",
+  "error.model_not_found": "Model file not found: {path}",
+  "error.not_authenticated": "not authenticated",
+
+  "console.warning_panel_password": "WARNING: PANEL_PASSWORD is not set in .env",
+  "console.warning_api_key": "WARNING: LLAMA_API_KEY is not set in .env",
+  "console.panel_url": "llama-manager at http://{host}:{port}",
+  "log.starting_server": "==== {time} starting llama-server ===="
+}

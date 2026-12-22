@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="{{ language }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>llama-manager — entrar</title>
+  <title>{{ _('login.page_title') }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
 <main class="card">
   <h1>🦙 llama-manager</h1>
-  <p class="sub">Digite a senha do painel</p>
+  <p class="sub">{{ _('login.subtitle') }}</p>
   <form class="login" method="post" action="{{ url_for('login') }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="password" name="password" placeholder="Senha" autofocus required>
-    <button type="submit">Entrar</button>
+    <input type="password" name="password" placeholder="{{ _('login.password_placeholder') }}" autofocus required>
+    <button type="submit">{{ _('login.submit') }}</button>
     {% if error %}<p class="error">{{ error }}</p>{% endif %}
   </form>
 </main>
