@@ -28,7 +28,7 @@ Use the repository's README.md as the reference and follow these steps:
    - the model alias, context size (ctx) and interface language (en or pt-BR)
    - whether to use MoE expert offload (gpu_experts / device) and any extra llama-server arguments
    Then fill config.yaml with my answers. Keep panel.host and llama_server.host as 0.0.0.0 only if I want to access from other devices on my network; otherwise use 127.0.0.1.
-6. Only after asking me: add Windows Firewall rules for the panel port (default 5000) and the chat port (default 8080) on the Private profile / LocalSubnet, and/or create a Startup shortcut to auto-start the panel with pythonw (instructions are in the README).
+6. Do NOT try to change Windows Firewall yourself (it requires an elevated Administrator console). At the end, if I want to access the panel/chat from other devices, give me the exact firewall commands from the README for me to run myself in an Administrator PowerShell, using the panel and chat ports configured in config.yaml. If I ask for auto-start, create a Startup shortcut to start the panel with pythonw, following the README.
 7. Start the panel (start-panel.bat or python app.py), verify that http://localhost:5000/login loads, and tell me the panel URL and chat URL.
 8. Do not modify tracked source files unless needed to fix an installation error; if you do, show me the diff first. Never commit .env or config.yaml.
 
