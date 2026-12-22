@@ -18,6 +18,9 @@
 
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File .\install-llama.ps1 -Asset llama-b13604-bin-win-cuda-12.4-x64.zip -NoPath
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\install-llama.ps1 -InstallDir "C:\Program Files\llama.cpp"
 #>
 
 [CmdletBinding()]
@@ -128,6 +131,33 @@ function Read-YesNo([string]$question, [bool]$defaultYes = $false) {
     $answer = Read-Host "$question $hint"
     if ([string]::IsNullOrWhiteSpace($answer)) { return $defaultYes }
     return $answer.Trim().ToLowerInvariant().StartsWith('y')
+}
+
+function Assert-WritableLocation([string]$path) {
+    $probeDir = $path
+    while (-not (Test-Path -LiteralPath $probeDir)) {
+        $parent = Split-Path -Parent $probeDir
+        if ([string]::IsNullOrWhiteSpace($parent) -or $parent -eq $probeDir) { break }
+        $probeDir = $parent
+    }
+    if (-not (Test-Path -LiteralPath $probeDir)) {
+        throw "Could not find an existing parent directory for: $path"
+    }
+    $item = Get-Item -LiteralPath $probeDir -ErrorAction Stop
+    if (-not $item.PSIsContainer) {
+        throw "Path is not a directory: $probeDir"
+    }
+
+    $probeFile = Join-Path $probeDir ('.llama-manager-write-test-' + [Guid]::NewGuid().ToString('N'))
+    try {
+        [IO.File]::WriteAllText($probeFile, '')
+    } catch {
+        throw "Cannot write to '$path'. Choose a folder you can write to, or run PowerShell as Administrator to install into a protected folder such as Program Files."
+    } finally {
+        if (Test-Path -LiteralPath $probeFile) {
+            Remove-Item -LiteralPath $probeFile -Force -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 function Save-Asset($asset, [string]$destDir) {
@@ -343,13 +373,47 @@ function Invoke-Installer {
         $selectedAssets += Find-Asset $allAssets $name
     }
 
-    if ([string]::IsNullOrWhiteSpace($InstallDir)) {
-        $InstallDir = Join-Path (Join-Path $env:LOCALAPPDATA 'llama.cpp') $release.tag_name
+    if (-not [string]::IsNullOrWhiteSpace($InstallDir)) {
+        $defaultInstallDir = $InstallDir.Trim().Trim('"')
+    } else {
+        $defaultInstallDir = Join-Path (Join-Path $env:LOCALAPPDATA 'llama.cpp') $release.tag_name
     }
+
+    if ($Interactive) {
+        Write-Host ''
+        $entered = Read-Host "Install directory (Enter for default: $defaultInstallDir)"
+        if (-not [string]::IsNullOrWhiteSpace($entered)) {
+            $InstallDir = $entered.Trim().Trim('"')
+        } else {
+            $InstallDir = $defaultInstallDir
+        }
+    } else {
+        $InstallDir = $defaultInstallDir
+    }
+
+    $InstallDir = [Environment]::ExpandEnvironmentVariables($InstallDir)
     $InstallDir = [IO.Path]::GetFullPath($InstallDir).TrimEnd('\')
     $driveRoot = [IO.Path]::GetPathRoot($InstallDir).TrimEnd('\')
     if ($InstallDir -ieq $driveRoot) {
         throw "Refusing to use a drive root as install directory: $InstallDir"
+    }
+
+    $protectedDirs = @(
+        $env:SystemRoot,
+        $env:ProgramFiles,
+        ${env:ProgramFiles(x86)},
+        $env:ProgramData,
+        $env:LOCALAPPDATA,
+        $env:APPDATA,
+        $env:USERPROFILE
+    )
+    foreach ($protected in $protectedDirs) {
+        if (-not [string]::IsNullOrWhiteSpace($protected)) {
+            $protectedNorm = [IO.Path]::GetFullPath($protected).TrimEnd('\')
+            if ($InstallDir -ieq $protectedNorm) {
+                throw "Refusing to install directly into '$InstallDir'. Choose a subfolder, for example: $(Join-Path $InstallDir 'llama.cpp')"
+            }
+        }
     }
 
     Write-Host ''
@@ -365,6 +429,8 @@ function Invoke-Installer {
             return
         }
     }
+
+    Assert-WritableLocation $InstallDir
 
     if (Test-Path -LiteralPath $InstallDir) {
         $existing = @(Get-ChildItem -LiteralPath $InstallDir -Force -ErrorAction SilentlyContinue)
