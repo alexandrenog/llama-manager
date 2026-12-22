@@ -53,8 +53,21 @@ Open `http://localhost:5000` (or `http://127.0.0.1:5000`).
   building the `-ot` rule automatically (e.g. `gpu_experts: 2` →
   `blk\.(0|1)\.ffn_.*_exps=Vulkan0`; `gpu_experts: 0` → all experts on CPU).
   If `gpu_experts` is omitted, no `-ot` rule is added.
-- `llama_server.extra_args`: extra llama-server arguments. `-m`, `-c`,
-  `--host`, `--port`, `--alias` and `--api-key` are built by the panel.
+- `llama_server.extra_args`: extra llama-server arguments, written as a
+  mapping of `flag: value` pairs:
+
+  ```yaml
+  extra_args:
+    -ngl: 999
+    --temp: 1.0
+    --jinja:          # blank value = flag with no argument
+    --lora: [a.gguf, b.gguf]   # list = repeat the flag for each item
+  ```
+
+  Values are passed exactly as written (so `on`/`off` stay text instead of
+  becoming booleans). The old flat list format (`- '-ngl'`, `- '999'`) is
+  still accepted. `-m`, `-c`, `--host`, `--port`, `--alias` and `--api-key`
+  are built by the panel, and `-ot` is built when `gpu_experts` is set.
 - `panel.host` / `port`: panel address (`0.0.0.0` to access from a phone).
 - `log.file` / `log.tail_lines`: log file and how many trailing lines the
   panel displays.

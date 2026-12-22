@@ -35,13 +35,17 @@ llama_server:
   # gpu_experts: 0
   # device: 'Vulkan0'
 
-  # Extra llama-server arguments.
+  # Extra llama-server arguments, written as flag: value pairs.
+  # Leave the value blank for a flag that takes no value (--jinja).
+  # Values are passed exactly as written (on/off stay text, not booleans).
+  # A list value repeats the flag once per item, e.g.:
+  #   --lora: [adapter1.gguf, adapter2.gguf]
+  # The legacy flat list format (- '-ngl', - '999') is still accepted.
   # Note: -m, -c, --host, --port, --alias and --api-key are built by the
   # panel; -ot is built when gpu_experts is set.
   extra_args:
-    - '-ngl'
-    - '999'
-    - '--jinja'
+    -ngl: 999
+    --jinja:
 
 panel:
   # 0.0.0.0 to access from a phone on the same Wi-Fi network

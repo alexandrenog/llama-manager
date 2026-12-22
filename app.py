@@ -30,10 +30,46 @@ if not CONFIG_FILE.exists():
         "config.yaml not found. Copy config.yaml.example to config.yaml and edit it."
     )
 
-with open(CONFIG_FILE, encoding="utf-8") as f:
-    CONFIG = yaml.safe_load(f) or {}
 
-LANGUAGE = str(CONFIG.get("language", "en"))
+def load_config(path: Path) -> dict:
+    """Load config.yaml keeping every scalar as the exact text written.
+
+    BaseLoader avoids YAML 1.1 surprises such as ``on``/``off`` becoming
+    booleans or ``1.0`` becoming a float, which matters for CLI arguments.
+    Numeric fields are converted with int() where needed.
+    """
+    with open(path, encoding="utf-8") as f:
+        return yaml.load(f, Loader=yaml.BaseLoader) or {}
+
+
+def parse_extra_args(raw) -> list[str]:
+    """Convert extra_args from config.yaml into a flat argument list.
+
+    Preferred format is a mapping of flag to value: ``-ngl: 999`` becomes
+    ``['-ngl', '999']``. A blank value adds the flag alone (``--jinja:``),
+    and a list value repeats the flag once per item. A plain list is still
+    accepted unchanged for backwards compatibility.
+    """
+    if not raw:
+        return []
+    if isinstance(raw, dict):
+        args: list[str] = []
+        for flag, value in raw.items():
+            flag = str(flag)
+            if value is None or value == "":
+                args.append(flag)
+            elif isinstance(value, list):
+                for item in value:
+                    args += [flag, str(item)]
+            else:
+                args += [flag, str(value)]
+        return args
+    return [str(arg) for arg in raw]
+
+
+CONFIG = load_config(CONFIG_FILE)
+
+LANGUAGE = str(CONFIG.get("language") or "en")
 t = Translator(LANGUAGE)
 
 LLAMA = CONFIG["llama_server"]
@@ -44,21 +80,21 @@ EXE = str(LLAMA["exe"])
 MODEL = str(LLAMA["model"])
 HOST = str(LLAMA["host"])
 PORT = int(LLAMA["port"])
-ALIAS = str(LLAMA.get("alias", "llama-server"))
+ALIAS = str(LLAMA.get("alias") or "llama-server")
 # gpu_experts and ctx are optional: if omitted, the panel does not add -ot / -c.
 GPU_EXPERTS_CFG = LLAMA.get("gpu_experts")
-GPU_EXPERTS = int(GPU_EXPERTS_CFG) if GPU_EXPERTS_CFG is not None else None
-DEVICE = str(LLAMA.get("device", "Vulkan0"))
+GPU_EXPERTS = int(GPU_EXPERTS_CFG) if GPU_EXPERTS_CFG not in (None, "") else None
+DEVICE = str(LLAMA.get("device") or "Vulkan0")
 CTX_CFG = LLAMA.get("ctx")
-CTX = int(CTX_CFG) if CTX_CFG is not None else None
-EXTRA_ARGS = [str(a) for a in LLAMA.get("extra_args", [])]
+CTX = int(CTX_CFG) if CTX_CFG not in (None, "") else None
+EXTRA_ARGS = parse_extra_args(LLAMA.get("extra_args"))
 PROC_NAME = Path(EXE).name  # llama-server.exe
 
-LOG_FILE = Path(LOGCFG.get("file", "logs/llama-server.log"))
+LOG_FILE = Path(LOGCFG.get("file") or "logs/llama-server.log")
 if not LOG_FILE.is_absolute():
     LOG_FILE = BASE_DIR / LOG_FILE
 LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-TAIL_LINES = int(LOGCFG.get("tail_lines", 60))
+TAIL_LINES = int(LOGCFG.get("tail_lines") or 60)
 
 PANEL_PASSWORD = os.environ.get("PANEL_PASSWORD", "")
 API_KEY = os.environ.get("LLAMA_API_KEY", "")
