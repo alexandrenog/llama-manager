@@ -3,6 +3,38 @@
 Web panel (Flask) to **start and stop llama-server** (llama.cpp) from a
 browser — including from a phone on the same local network.
 
+## 🤖 Install with an LLM agent
+
+Copy the prompt below and paste it into an LLM agent that has access to your
+Windows machine (terminal and file access). It will clone the repository,
+install the dependencies, configure `.env` and `config.yaml`, and optionally
+set up the firewall and auto-start.
+
+```text
+You are an AI agent with access to my Windows machine. Clone, install and configure the llama-manager project for me.
+
+Repository: https://github.com/alexandrenog/llama-manager
+
+Use the repository's README.md as the reference and follow these steps:
+
+1. Check that git, Python 3.10+ and pip are available. If anything is missing, tell me how to install it (or install it with winget if I approve).
+2. Ask me where to clone the project, then clone the repository there.
+3. From the project folder, install the Python dependencies:
+   pip install -r requirements.txt
+4. Copy .env.example to .env. Ask me for PANEL_PASSWORD (panel login) and LLAMA_API_KEY (llama-server API key) and fill them in. Leave SECRET_KEY empty so the app generates it on first run. Never put secrets in config.yaml and never commit .env.
+5. Copy config.yaml.example to config.yaml. Ask me for:
+   - the full path to llama-server.exe (llama.cpp)
+   - the full path to my .gguf model file
+   - the model alias, context size (ctx) and interface language (en or pt-BR)
+   - whether to use MoE expert offload (gpu_experts / device) and any extra llama-server arguments
+   Then fill config.yaml with my answers. Keep panel.host and llama_server.host as 0.0.0.0 only if I want to access from other devices on my network; otherwise use 127.0.0.1.
+6. Only after asking me: add Windows Firewall rules for the panel port (default 5000) and the chat port (default 8080) on the Private profile / LocalSubnet, and/or create a Startup shortcut to auto-start the panel with pythonw (instructions are in the README).
+7. Start the panel (start-panel.bat or python app.py), verify that http://localhost:5000/login loads, and tell me the panel URL and chat URL.
+8. Do not modify tracked source files unless needed to fix an installation error; if you do, show me the diff first. Never commit .env or config.yaml.
+
+Ask before guessing any path or credential. When finished, summarize what you installed, what you configured, and any manual steps left.
+```
+
 ## Files
 
 | File | Purpose |
