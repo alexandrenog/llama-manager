@@ -124,16 +124,20 @@ The panel is a separate Python process from llama-server: stopping the panel
 does **not** stop llama-server (it keeps running until you click "Stop" in
 the panel).
 
-- **Start:** double-click `start-panel.bat` (starts with `pythonw`, no
-  console window) or run `python app.py` in a terminal.
-- **Stop:** double-click `stop-panel.bat` or, in PowerShell:
+- **Start / restart:** double-click `start-panel.bat` — it stops any panel
+  instance already running for this project and starts a fresh one with
+  `pythonw` (no console window). Use it after updating the code. You can
+  also run `python app.py` in a terminal (stop any running panel first to
+  avoid duplicate instances).
+- **Stop:** double-click `stop-panel.bat` (stops all panel instances for
+  this project) or, in PowerShell:
 
 ```powershell
 Stop-Process -Id (Get-NetTCPConnection -LocalPort 5000 -State Listen).OwningProcess -Force
 ```
 
-If you change `panel.port` in `config.yaml`, update port 5000 in the commands
-above and in `stop-panel.bat`.
+If you change `panel.port` in `config.yaml`, use the new port in the
+PowerShell command above; the batch files find the panel by its script path.
 
 ## Automatic start on sign-in (optional)
 

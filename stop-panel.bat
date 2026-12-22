@@ -1,5 +1,6 @@
 @echo off
-rem Stop only the llama-manager panel (the process listening on port 5000).
+rem Stop all llama-manager panel instances for this project.
 rem The llama-server is NOT stopped: use the "Stop" button in the panel for that.
-powershell -NoProfile -Command "$c = Get-NetTCPConnection -LocalPort 5000 -State Listen -ErrorAction SilentlyContinue; if ($c) { Stop-Process -Id $c.OwningProcess -Force; 'Panel stopped.' } else { 'Panel is already stopped.' }"
+set "TARGET=%~dp0app.py"
+powershell -NoProfile -Command "$t = $env:TARGET; $p = Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' -and $_.CommandLine -and $_.CommandLine.IndexOf($t, [StringComparison]::OrdinalIgnoreCase) -ge 0 }; if ($p) { $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; 'Panel stopped.' } else { 'Panel is already stopped.' }"
 if errorlevel 1 pause
