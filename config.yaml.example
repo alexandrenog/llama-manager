@@ -23,17 +23,17 @@ llama_server:
   port: 8080
 
   # Model name shown in the chat
-  alias: 'llama-server'
+  alias: 'qwen4-35b-a3b'
 
   # Context size (-c). Adjust to the available memory.
   # If omitted, llama-server uses the model default (or the -c in extra_args).
-  ctx: 8192
+  ctx: 112640
 
   # Optional (MoE models): puts experts from layers 0..N-1 on the given
   # device and the rest on the CPU (builds the -ot rule). 0 = all experts on CPU.
   # For dense models, leave this commented out so no -ot rule is added.
-  # gpu_experts: 0
-  # device: 'Vulkan0'
+  gpu_experts: 7
+  device: 'Vulkan0'
 
   # Extra llama-server arguments, written as flag: value pairs.
   # Leave the value blank for a flag that takes no value (--jinja).
@@ -44,8 +44,23 @@ llama_server:
   # Note: -m, -c, --host, --port, --alias and --api-key are built by the
   # panel; -ot is built when gpu_experts is set.
   extra_args:
+    --fit: 'off'
     -ngl: 999
+    --load-mode: mmap
+    --lazy-mode: 'on'
+    --temp: 1.0
+    --top-p: 0.95
+    --top-k: 20
+    --min-p: 0.0
+    -fa: 'on'
+    -ctk: q4_0
+    -ctv: q4_0
+    -b: 1024
+    -ub: 1024
+    -t: 6
+    -tb: 14
     --jinja:
+    -np: 1
 
 panel:
   # 0.0.0.0 to access from a phone on the same Wi-Fi network
