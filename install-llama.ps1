@@ -348,6 +348,9 @@ function Invoke-Installer {
         [bool]$Interactive
     )
 
+    if (-not $script:IsElevatedChild) {
+        Write-Host 'Fetching the latest llama.cpp release assets from GitHub...' -ForegroundColor Cyan
+    }
     $release = Get-ReleaseAssets
     $ordered = @(Get-OrderedAssets $release)
 
@@ -547,9 +550,9 @@ function Invoke-Installer {
     New-Item -ItemType Directory -Force -Path $downloadDir, $stagingDir | Out-Null
 
     try {
-        foreach ($asset in $selectedAssets) {
-            $zipPath = Save-Asset $asset $downloadDir
-            Write-Host "Extracting $($asset.name)..."
+        foreach ($selectedAsset in $selectedAssets) {
+            $zipPath = Save-Asset $selectedAsset $downloadDir
+            Write-Host "Extracting $($selectedAsset.name)..."
             Expand-ZipInto $zipPath $stagingDir
         }
 
